@@ -1,0 +1,19 @@
+# Official jellyfin/jellyfin image with the STRM ffmpeg wrapper wired in.
+# The only additions vs. a stock setup are:
+#   - the entrypoint override
+#   - the strmwrap folder living under /config (persistent)
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:latest
+    container_name: Jellyfin
+    # NOTE: runs as root here (no user:), which lets the entrypoint replace the
+    # ffmpeg binary inside the container. If you pin user:, the wrapper install
+    # step needs write access to /usr/lib/jellyfin-ffmpeg (usually root-owned).
+    entrypoint: ["/config/strmwrap/install-wrapper.sh"]
+    network_mode: host
+    volumes:
+      - /mnt/cache/appdata/Jellyfin:/config
+      - /mnt/user/video/Serien:/data/tv
+      - /mnt/user/video/UHD.Movies:/data/movies
+      - /mnt/user/NZB/nzbdav:/data/nzbdav
+    restart: unless-stopped
