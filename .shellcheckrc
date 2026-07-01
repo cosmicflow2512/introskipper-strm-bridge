@@ -1,0 +1,3 @@
+# dash-targeted POSIX sh; allow the eval-based positional stack pattern
+disable=SC2039
+external-sources=true
