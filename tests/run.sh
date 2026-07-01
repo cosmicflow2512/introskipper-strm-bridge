@@ -115,6 +115,70 @@ ARG:null
 ARG:-"
 check "existing whitelist not duplicated" "$exp" "$out"
 
+# 9) file:-prefixed .strm is rewritten (Jellyfin/Intro Skipper style)
+out=$(sh "$WRAPPER" -i "file:$WORK/tv/Show S01/ep01.strm" -f chromaprint -)
+exp="ARG:-protocol_whitelist
+ARG:file,crypto,data,http,https,tcp,tls,unix
+ARG:-i
+ARG:http://host:3000/view/abc?downloadKey=xyz&extension=mkv
+ARG:-f
+ARG:chromaprint
+ARG:-"
+check "file: prefixed strm rewritten" "$exp" "$out"
+
+# 10) file:-prefixed real media file passes through unchanged
+out=$(sh "$WRAPPER" -i "file:/data/movies/Real.mkv" -f null -)
+exp="ARG:-i
+ARG:file:/data/movies/Real.mkv
+ARG:-f
+ARG:null
+ARG:-"
+check "file: prefixed real file passthrough" "$exp" "$out"
+
+# 11) file:-prefixed non-existent .strm passes through unchanged
+out=$(sh "$WRAPPER" -i "file:$WORK/tv/missing.strm" -f null -)
+exp="ARG:-i
+ARG:file:$WORK/tv/missing.strm
+ARG:-f
+ARG:null
+ARG:-"
+check "file: prefixed missing strm passthrough" "$exp" "$out"
+
+# 12) ffprobe-style: .strm as LAST positional arg (no -i) is rewritten
+out=$(sh "$WRAPPER" -v error -show_entries format=duration "$WORK/tv/Show S01/ep01.strm")
+exp="ARG:-protocol_whitelist
+ARG:file,crypto,data,http,https,tcp,tls,unix
+ARG:-v
+ARG:error
+ARG:-show_entries
+ARG:format=duration
+ARG:http://host:3000/view/abc?downloadKey=xyz&extension=mkv"
+check "ffprobe-style trailing strm rewritten" "$exp" "$out"
+
+# 13) REAL derived from \$0 when STRMWRAP_REAL is unset
+# Create name-specific stubs and invoke the wrapper under each name.
+cp "$WRAPPER" "$WORK/ffmpeg"
+cp "$WRAPPER" "$WORK/ffprobe"
+cat > "$WORK/ffmpeg.real" << 'STUB2'
+#!/bin/sh
+echo "REALBIN:ffmpeg"
+for a in "$@"; do printf 'ARG:%s\n' "$a"; done
+STUB2
+cat > "$WORK/ffprobe.real" << 'STUB3'
+#!/bin/sh
+echo "REALBIN:ffprobe"
+for a in "$@"; do printf 'ARG:%s\n' "$a"; done
+STUB3
+chmod +x "$WORK/ffmpeg.real" "$WORK/ffprobe.real" "$WORK/ffmpeg" "$WORK/ffprobe"
+
+# invoke as ffprobe (unset STRMWRAP_REAL so $0-derivation kicks in)
+out=$(env -u STRMWRAP_REAL "$WORK/ffprobe" -show_entries format=duration "$WORK/tv/Show S01/ep01.strm" | head -1)
+check "ffprobe derives ffprobe.real from \$0" "REALBIN:ffprobe" "$out"
+
+# invoke as ffmpeg
+out=$(env -u STRMWRAP_REAL "$WORK/ffmpeg" -i "$WORK/tv/Show S01/ep01.strm" -f null - | head -1)
+check "ffmpeg derives ffmpeg.real from \$0" "REALBIN:ffmpeg" "$out"
+
 echo ""
 echo "== $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]
