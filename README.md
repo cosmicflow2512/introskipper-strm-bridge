@@ -1,5 +1,7 @@
 # introskipper-strm-bridge
 
+[![CI](https://github.com/cosmicflow2512/introskipper-strm-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/cosmicflow2512/introskipper-strm-bridge/actions/workflows/ci.yml)
+
 **Make Jellyfin's Intro Skipper analyze `.strm` files.**
 
 A tiny, transparent wrapper for `ffmpeg` **and** `ffprobe` on the **official**
@@ -168,7 +170,7 @@ sh tests/run.sh
 The suite stubs the real binary with a script that echoes its arguments, so it
 asserts routing, URL parsing, `file:` handling, ffprobe-style trailing-path args,
 and `$0`-based real-binary derivation — without any real ffmpeg/ffprobe and without
-root.
+root. CI runs ShellCheck and the suite (under dash and bash) on every push.
 
 ## Known limitations
 

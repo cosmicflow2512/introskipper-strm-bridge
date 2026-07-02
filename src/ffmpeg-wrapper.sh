@@ -26,6 +26,8 @@
 
 # Derive the real binary from how we were invoked, unless explicitly overridden.
 # e.g. invoked as /usr/lib/jellyfin-ffmpeg/ffprobe -> /usr/lib/jellyfin-ffmpeg/ffprobe.real
+# ($0 always carries the resolved path here: for a shebang script the kernel hands
+# the interpreter the full path it resolved, even when invoked via PATH.)
 if [ -n "${STRMWRAP_REAL:-}" ]; then
     REAL="$STRMWRAP_REAL"
 else

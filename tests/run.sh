@@ -179,6 +179,18 @@ check "ffprobe derives ffprobe.real from \$0" "REALBIN:ffprobe" "$out"
 out=$(env -u STRMWRAP_REAL "$WORK/ffmpeg" -i "$WORK/tv/Show S01/ep01.strm" -f null - | head -1)
 check "ffmpeg derives ffmpeg.real from \$0" "REALBIN:ffmpeg" "$out"
 
+# 15) PATH-based invocation: even when called by bare name from an unrelated cwd,
+# $0 carries the kernel-resolved path, so the wrapper finds its own sibling .real
+# (a decoy ffmpeg.real earlier in PATH must NOT win).
+mkdir -p "$WORK/decoy"
+cat > "$WORK/decoy/ffmpeg.real" << 'STUB4'
+#!/bin/sh
+echo "REALBIN:decoy"
+STUB4
+chmod +x "$WORK/decoy/ffmpeg.real"
+out=$(cd / && env -u STRMWRAP_REAL PATH="$WORK/decoy:$WORK:$PATH" ffmpeg -version | head -1)
+check "bare-name PATH invocation picks own sibling, not decoy" "REALBIN:ffmpeg" "$out"
+
 echo ""
 echo "== $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]
