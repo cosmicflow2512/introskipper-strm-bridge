@@ -1,0 +1,22 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # ubuntu-latest ships shellcheck; .shellcheckrc in the repo root is picked up
+      - name: ShellCheck
+        run: shellcheck src/*.sh scripts/*.sh tests/run.sh
+
+      # /bin/sh on ubuntu is dash -- same as the jellyfin image
+      - name: Tests (dash)
+        run: sh tests/run.sh
+
+      - name: Tests (bash)
+        run: bash tests/run.sh
