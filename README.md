@@ -71,11 +71,34 @@ engages during analysis and probing. Playback and transcoding are untouched.
   ffmpeg is built with http/https, so no extra binary is needed. Check with
   `docker exec Jellyfin /usr/lib/jellyfin-ffmpeg/ffmpeg -protocols | grep -E '^\s*https?$'`.
 - **Duration still needs a probe.** Wrapping `ffprobe` lets a probing plugin such
-  as [JellySTRMprobe](https://github.com/firestaerter3/JellySTRMprobe) populate
+  as [JellySTRMprobe](https://github.com/cosmicflow2512/JellySTRMprobe) populate
   `RunTimeTicks` on `.strm` items. Without a duration, Intro Skipper's analysis
   window is empty regardless of the ffmpeg wrapper.
+- **Intro Skipper must be the build for your server.** Jellyfin 12.0 targets
+  .NET 10 and broke the plugin ABI: a plugin built for 10.11 does not load on
+  12.0. Use Intro Skipper 12.0.x on Jellyfin 12.0 (`scripts/health-check.sh`
+  compares each installed plugin's `targetAbi` against the running server).
 - **Works for series, not movies.** Chromaprint finds intros by comparing recurring
   audio across episodes of a season; a single movie has nothing to compare against.
+
+## Compatibility
+
+The wrapper is plain shell in front of the ffmpeg binaries — no Jellyfin plugin,
+no compiled code, so the 12.0 plugin ABI break does not affect it. Verified
+against Jellyfin **10.11.x** and **12.0**:
+
+| Assumption | Where it comes from | 12.0 |
+| ---------- | ------------------- | ---- |
+| Entrypoint is `/jellyfin/jellyfin` | `ENTRYPOINT ["/jellyfin/jellyfin"]` in [`jellyfin-packaging`](https://github.com/jellyfin/jellyfin-packaging) `docker/Dockerfile` | unchanged |
+| ffmpeg lives in `/usr/lib/jellyfin-ffmpeg` | `ENV JELLYFIN_FFMPEG="/usr/lib/jellyfin-ffmpeg/ffmpeg"` in the same Dockerfile | unchanged (package is now `jellyfin-ffmpeg8`) |
+| Container runs as root | no `USER` directive in the image | unchanged |
+| `/bin/sh` is dash (the wrapper is POSIX sh) | base image `debian:trixie-slim` | unchanged |
+| Intro Skipper hands ffmpeg the `.strm` path on disk | `"-i", episode.Path` in `IntroSkipper/FFmpeg/FFmpegService.cs`, `Path = item.Path` in `Manager/QueueManager.cs` | unchanged in [Intro Skipper 12.0.2.0](https://github.com/intro-skipper/intro-skipper) — still no `.strm` handling |
+| ffprobe is a sibling of ffmpeg | Intro Skipper derives the ffprobe path from the configured ffmpeg path | unchanged; 12.0.2.0 also probes `item.Path` directly for the credits window |
+| Analysis window needs `RunTimeTicks` | `duration = TimeSpan.FromTicks(item.RunTimeTicks ?? 0)` in `QueueManager.cs` | unchanged — a probing plugin is still required |
+
+`jellyfin-ffmpeg8` should carry the same http/https support as previous builds;
+verify it on your install with the `-protocols` command above.
 
 ## Install
 
@@ -104,6 +127,13 @@ both, and execs Jellyfin normally. See
 scripts/health-check.sh Jellyfin
 scripts/probe-strm.sh   Jellyfin "/data/tv/Some Show/S01/Some Show - S01E01.strm"
 ```
+
+`health-check.sh` checks that both binaries are wrapped and that a `.real` backup
+exists, then reports the server version (read from the anonymous
+`/System/Info/Public` endpoint inside the container) and every installed plugin
+with its `targetAbi`, warning when one was built for a different Jellyfin major —
+the typical breakage right after a 10.11 → 12.0 upgrade. Set `JF_URL` if the
+server does not listen on `http://localhost:8096` inside the container.
 
 Then, with `ffprobe` wrapped, confirm a `.strm` yields a duration:
 
@@ -170,7 +200,9 @@ sh tests/run.sh
 The suite stubs the real binary with a script that echoes its arguments, so it
 asserts routing, URL parsing, `file:` handling, ffprobe-style trailing-path args,
 and `$0`-based real-binary derivation — without any real ffmpeg/ffprobe and without
-root. CI runs ShellCheck and the suite (under dash and bash) on every push.
+root. It also stubs `docker` to cover `health-check.sh`'s server-version and
+plugin-`targetAbi` reporting. CI runs ShellCheck and the suite (under dash and
+bash) on every push.
 
 ## Known limitations
 
@@ -187,7 +219,7 @@ root. CI runs ShellCheck and the suite (under dash and bash) on every push.
 
 Sibling project to [STRMProbe](https://github.com/cosmicflow2512/STRMProbe) (the
 `ffprobe` wrapper for Sonarr/Radarr) and complementary to
-[JellySTRMprobe](https://github.com/firestaerter3/JellySTRMprobe), which populates
+[JellySTRMprobe](https://github.com/cosmicflow2512/JellySTRMprobe), which populates
 `.strm` durations via Jellyfin's internal probe path.
 
 ## License

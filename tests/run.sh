@@ -191,6 +191,52 @@ chmod +x "$WORK/decoy/ffmpeg.real"
 out=$(cd / && env -u STRMWRAP_REAL PATH="$WORK/decoy:$WORK:$PATH" ffmpeg -version | head -1)
 check "bare-name PATH invocation picks own sibling, not decoy" "REALBIN:ffmpeg" "$out"
 
+# --- health-check.sh: server version & plugin ABI reporting ------------------
+# Jellyfin 12.0 broke the plugin ABI, so the health check reports the server
+# version and every plugin's targetAbi. Stub `docker` so this runs without a
+# container: `docker exec <c> curl ...` returns a canned /System/Info/Public
+# document, `docker exec <c> sh -c ...` runs against a fixture plugin tree and
+# `docker exec <c> cat ...` reads from it. Everything else fails like a missing
+# binary, so the ffmpeg/ffprobe sections simply report FAIL here.
+HC="$ROOT/scripts/health-check.sh"
+mkdir -p "$WORK/hcbin" \
+    "$WORK/config/plugins/Intro Skipper_12.0.2.0" \
+    "$WORK/config/plugins/Old Plugin_1.0.0.0"
+printf '{"name":"Intro Skipper","version":"12.0.2.0","targetAbi":"12.0.0.0"}\n' \
+    > "$WORK/config/plugins/Intro Skipper_12.0.2.0/meta.json"
+printf '{"name":"Old Plugin","version":"1.0.0.0","targetAbi":"10.11.0.0"}\n' \
+    > "$WORK/config/plugins/Old Plugin_1.0.0.0/meta.json"
+cat > "$WORK/hcbin/docker" << STUBDOCKER
+#!/bin/sh
+[ "\$1" = "exec" ] || exit 1
+shift 2   # drop "exec" and the container name
+case "\$1" in
+    curl) printf '{"ServerName":"jf","Version":"12.0.0","ProductName":"Jellyfin Server"}\n' ;;
+    sh)   shift 2; JELLYFIN_DATA_DIR="$WORK/config"; export JELLYFIN_DATA_DIR; eval "\$@" ;;
+    cat)  shift; cat "\$@" ;;
+    *)    exit 1 ;;
+esac
+STUBDOCKER
+chmod +x "$WORK/hcbin/docker"
+
+hc_run() { PATH="$WORK/hcbin:$PATH" sh "$HC" Jellyfin 2>/dev/null; }
+
+# 16) server version is read from /System/Info/Public
+out=$(hc_run | sed -n 's/^  jellyfin version \.\.\. //p')
+check "health-check reports server version" "OK -> 12.0.0" "$out"
+
+# 17) a plugin whose targetAbi major matches the server is OK, a stale one warns
+#     (plugin directory names contain spaces -- the listing must survive that)
+out=$(hc_run | sed -n 's/^  Intro Skipper  *\([^ ]*\) *targetAbi *\([^ ]*\) *\(.*\)$/\1|\2|\3/p')
+check "health-check lists matching plugin as OK" "12.0.2.0|12.0.0.0|OK" "$out"
+out=$(hc_run | grep -c 'WARN (built for Jellyfin 10.x, server is 12.x)' || true)
+check "health-check flags stale plugin ABI" "1" "$out"
+
+# 18) missing Intro Skipper is called out
+rm -rf "$WORK/config/plugins/Intro Skipper_12.0.2.0"
+out=$(hc_run | grep -c 'no Intro Skipper plugin directory found' || true)
+check "health-check warns when Intro Skipper is absent" "1" "$out"
+
 echo ""
 echo "== $PASS passed, $FAIL failed =="
 [ "$FAIL" -eq 0 ]
