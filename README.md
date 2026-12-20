@@ -15,7 +15,7 @@ on them — without modifying Jellyfin or the plugin.
 A `.strm` file is plain text containing a streaming URL:
 
 ```
-http://SERVER-IP:3000/view/.ids/3/4/.../34f55931-...?downloadKey=...&extension=mkv
+http://<SERVER-IP>:3000/view/.ids/3/4/.../34f55931-...?downloadKey=...&extension=mkv
 ```
 
 Two separate things break on `.strm` because both shell out to a tool with the
